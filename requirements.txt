@@ -1,0 +1,8 @@
+python-telegram-bot
+pandas
+matplotlib
+nest-asyncio
+joblib
+selenium
+nltk
+imblearn
