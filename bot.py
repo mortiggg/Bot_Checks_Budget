@@ -8,6 +8,7 @@ import matplotlib.pyplot as plt
 # import numpy as np
 # import seaborn as sns
 # import asyncio
+from itertools import batched
 from preprocessor import AdvancedPreprocessor
 from csv_client import CSVClient
 from checki import parse_receipt_via_qr
@@ -120,6 +121,7 @@ class ReceiptBot:
             # Обработка данных
             df = pd.DataFrame(records)
             df['date'] = pd.to_datetime(df['date'], errors='coerce')
+            df['month'] = df['date'].dt.month
             df = df.dropna(subset=['date'])
             print("Всего записей:", len(df))
             print("Неудачных дат:", df['date'].isna().sum())
@@ -131,7 +133,7 @@ class ReceiptBot:
             
             # Генерация графиков
             if stats_type == 'year':
-                images = self._generate_year_charts(df, year)
+                images = self._generate_month_charts(df, month, year)
                 report = f"📊 Статистика за {year} год"
             else:
                 images = self._generate_month_charts(df, month, year)
@@ -139,8 +141,10 @@ class ReceiptBot:
                 
             # Отправка результатов
             await update.message.reply_text(report)
-            media_group = [InputMediaPhoto(img) for img in images]
-            await update.message.reply_media_group(media=media_group)
+            # Workaround: максимальный размер альбома в телеграмме равен 10
+            for batch in batched(images, 10):
+                media_group = [InputMediaPhoto(img) for img in batch]
+                await update.message.reply_media_group(media=media_group)
 
         except Exception as e:
             await update.message.reply_text(f"🚨 Ошибка: {str(e)}")
@@ -175,38 +179,40 @@ class ReceiptBot:
 
     def _generate_month_charts(self, df, month, year):
         """Графики за конкретный месяц"""
-        plt.style.use('ggplot')
-        plt.rcParams.update({'font.family': 'DejaVu Sans'})
-
         images = []
         
         # График по категориям
-        fig, ax = plt.subplots(figsize=(12,7), dpi=150)
-        category_data = df.groupby('category')['total'].sum().sort_values(ascending=False)
-        
-        colors = plt.cm.tab20c(range(len(category_data)))
-        bars = ax.bar(category_data.index, category_data.values, color=colors, edgecolor='black')
-        
-        ax.set_title(f'Распределение трат по категориям ({month}.{year})\n', 
-                    fontsize=14, fontweight='bold')
-        ax.set_ylabel('Сумма, ₽', fontsize=12)
-        ax.tick_params(axis='x', rotation=45)
-        ax.grid(axis='y', linestyle='--', alpha=0.7)
-        
-        # Подписи значений
-        for bar in bars:
-            ax.text(bar.get_x() + bar.get_width()/2, 
-                    bar.get_height() + 0.02*bar.get_height(),
-                    f'{bar.get_height():.2f}',
-                    ha='center', 
-                    va='bottom',
-                    fontsize=9)
-        
-        buf = BytesIO()
-        fig.savefig(buf, format='png', bbox_inches='tight')
-        buf.seek(0)
-        images.append(buf)
-        plt.close(fig)
+        category_data = df.groupby(['month', 'category'])['total'].sum().sort_values(ascending=False)
+        for month in range(1, 13):
+            plt.style.use('ggplot')
+            plt.rcParams.update({'font.family': 'DejaVu Sans'})
+            fig, ax = plt.subplots(figsize=(12,7), dpi=150)
+            
+            month_data = category_data.reset_index()
+            month_data = month_data[month_data['month'] == month]
+            colors = plt.cm.tab20c(range(len(month_data)))
+            bars = ax.bar(month_data['category'], month_data['total'], color=colors, edgecolor='black')
+            
+            ax.set_title(f'Распределение трат по категориям ({month}.{year})\n', 
+                        fontsize=14, fontweight='bold')
+            ax.set_ylabel('Сумма, ₽', fontsize=12)
+            ax.tick_params(axis='x', rotation=45)
+            ax.grid(axis='y', linestyle='--', alpha=0.7)
+            
+            # Подписи значений
+            for bar in bars:
+                ax.text(bar.get_x() + bar.get_width()/2, 
+                        bar.get_height() + 0.02*bar.get_height(),
+                        f'{bar.get_height():.2f}',
+                        ha='center', 
+                        va='bottom',
+                        fontsize=9)
+            
+            buf = BytesIO()
+            fig.savefig(buf, format='png', bbox_inches='tight')
+            buf.seek(0)
+            images.append(buf)
+            plt.close(fig)
         return images
 
     
