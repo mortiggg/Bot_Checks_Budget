@@ -131,7 +131,7 @@ class ReceiptBot:
             
             # Генерация графиков
             if stats_type == 'year':
-                images = self._generate_year_charts(df, year)
+                images = self._generate_month_charts(df, month, year)
                 report = f"📊 Статистика за {year} год"
             else:
                 images = self._generate_month_charts(df, month, year)
@@ -187,8 +187,12 @@ class ReceiptBot:
         colors = plt.cm.tab20c(range(len(category_data)))
         bars = ax.bar(category_data.index, category_data.values, color=colors, edgecolor='black')
         
-        ax.set_title(f'Распределение трат по категориям ({month}.{year})\n', 
-                    fontsize=14, fontweight='bold')
+        if month is None:
+            ax.set_title(f'Распределение трат по категориям ({year})\n', 
+                        fontsize=14, fontweight='bold')
+        else:
+            ax.set_title(f'Распределение трат по категориям ({month}.{year})\n', 
+                        fontsize=14, fontweight='bold')
         ax.set_ylabel('Сумма, ₽', fontsize=12)
         ax.tick_params(axis='x', rotation=45)
         ax.grid(axis='y', linestyle='--', alpha=0.7)
@@ -208,7 +212,6 @@ class ReceiptBot:
         images.append(buf)
         plt.close(fig)
         return images
-
     
     def _generate_year_charts(self, df, year):
         """Графики за весь год"""
