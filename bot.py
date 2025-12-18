@@ -103,6 +103,7 @@ class ReceiptBot:
             if ' ' in input_text:
                 month, year = input_text.split()
                 stats_type = 'month'
+                month = f"0{int(month) + 1}"
             else:
                 year = input_text
                 stats_type = 'year'
